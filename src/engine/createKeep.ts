@@ -12,10 +12,10 @@ export interface KeepHandle {
   dispose: () => void;
 }
 
-const STONE = new THREE.Color("#2a2538");
-const STONE_DARK = new THREE.Color("#1b1826");
-const FLOOR = new THREE.Color("#17141f");
-const ROOF = new THREE.Color("#12101a");
+const STONE = new THREE.Color("#554b74");
+const STONE_DARK = new THREE.Color("#3a3352");
+const FLOOR = new THREE.Color("#2b2539");
+const ROOF = new THREE.Color("#241e33");
 
 function box(
   scene: THREE.Scene,
@@ -37,26 +37,26 @@ export function createKeep(canvas: HTMLCanvasElement): KeepHandle {
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.3;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0b0a0f");
-  scene.fog = new THREE.FogExp2("#0b0a0f", 0.028);
+  scene.fog = new THREE.FogExp2("#0b0a0f", 0.016);
 
-  const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 120);
-  camera.position.set(0, 1.7, 9);
-  camera.lookAt(0, 2.1, -10);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 120);
+  camera.position.set(0, 2, 14);
+  camera.lookAt(0, 2.6, -10);
 
   // --- Lights -------------------------------------------------------
-  const moonlight = new THREE.DirectionalLight("#c9d4e3", 0.55);
+  const moonlight = new THREE.DirectionalLight("#c9d4e3", 2.4);
   moonlight.position.set(-6, 12, 4);
   scene.add(moonlight);
-  scene.add(new THREE.AmbientLight("#2a2538", 0.7));
+  scene.add(new THREE.HemisphereLight("#46538a", "#241a12", 1.15));
 
   // The visitor's torch. It will follow the look direction once the
   // camera rig exists; for the greybox it hangs beside the camera.
-  const torch = new THREE.PointLight("#ffb347", 30, 18, 1.8);
-  torch.position.set(0.6, 2, 8.4);
+  const torch = new THREE.PointLight("#ffb347", 90, 26, 1.7);
+  torch.position.set(0.8, 2.3, 13.2);
   scene.add(torch);
 
   // --- Materials ----------------------------------------------------
@@ -77,20 +77,20 @@ export function createKeep(canvas: HTMLCanvasElement): KeepHandle {
       new THREE.CylinderGeometry(2.4, 2.8, 11, 10),
       stone,
     );
-    tower.position.set(side * 6.5, 5.5, -2);
+    tower.position.set(side * 7.6, 5.5, -3);
     scene.add(tower);
 
     const roof = new THREE.Mesh(new THREE.ConeGeometry(3.1, 3.4, 10), roofMat);
-    roof.position.set(side * 6.5, 12.7, -2);
+    roof.position.set(side * 7.6, 12.7, -3);
     scene.add(roof);
 
     // A lit window slit in each tower.
     const windowGlow = new THREE.Mesh(
       new THREE.PlaneGeometry(0.35, 0.9),
-      new THREE.MeshBasicMaterial({ color: "#ffb347" }),
+      new THREE.MeshBasicMaterial({ color: "#ffb347", side: THREE.DoubleSide }),
     );
-    windowGlow.position.set(side * 5.6, 7.6, 0.1);
-    windowGlow.rotation.y = side * -0.5;
+    windowGlow.position.set(side * 6.7, 7.6, -0.7);
+    windowGlow.rotation.y = side * -0.4;
     scene.add(windowGlow);
   }
 
@@ -111,7 +111,7 @@ export function createKeep(canvas: HTMLCanvasElement): KeepHandle {
     box(scene, stoneDark, [7.7, 0.7, 0.8], [0, 6.2, z]);
 
     // Brazier glow alternating down the hall.
-    const brazier = new THREE.PointLight("#ff6b35", 9, 9, 2);
+    const brazier = new THREE.PointLight("#ff6b35", 26, 11, 1.8);
     brazier.position.set(i % 2 === 0 ? -2.7 : 2.7, 1.6, z);
     scene.add(brazier);
   }
@@ -141,7 +141,7 @@ export function createKeep(canvas: HTMLCanvasElement): KeepHandle {
     frame = requestAnimationFrame(tick);
     const t = clock.getElapsedTime();
     // Torch flicker: two overlapping sine waves read as flame.
-    torch.intensity = 30 + Math.sin(t * 11) * 2.4 + Math.sin(t * 23 + 1.7) * 1.8;
+    torch.intensity = 90 + Math.sin(t * 11) * 7 + Math.sin(t * 23 + 1.7) * 5;
     renderer.render(scene, camera);
   }
   tick();
