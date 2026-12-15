@@ -25,7 +25,14 @@ export default function KeepCanvas() {
     import("@/engine/createKeep")
       .then(({ createKeep }) => {
         if (cancelled) return;
-        handle = createKeep(canvas);
+        handle = createKeep(canvas, {
+            onProgress: (progress) => {
+                document.documentElement.style.setProperty(
+                "--keep-progress",
+                progress.toFixed(4),
+                );
+            },
+        });
       })
       .catch(() => {
         if (!cancelled) setFailed(true);

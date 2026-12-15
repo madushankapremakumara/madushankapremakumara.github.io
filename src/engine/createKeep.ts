@@ -12,6 +12,11 @@ export interface KeepHandle {
   dispose: () => void;
 }
 
+export interface KeepOptions {
+  /** Called as the visitor walks, with progress from 0 to 1. */
+  onProgress?: (progress: number) => void;
+}
+
 const STONE = new THREE.Color("#554b74");
 const STONE_DARK = new THREE.Color("#3a3352");
 const FLOOR = new THREE.Color("#2b2539");
@@ -29,7 +34,10 @@ function box(
   return mesh;
 }
 
-export function createKeep(canvas: HTMLCanvasElement): KeepHandle {
+export function createKeep(
+  canvas: HTMLCanvasElement,
+  options: KeepOptions = {},
+): KeepHandle {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -45,7 +53,7 @@ export function createKeep(canvas: HTMLCanvasElement): KeepHandle {
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 120);
   camera.position.set(0, 2, 14);
-  camera.lookAt(0, 2.6, -10);
+  camera.rotation.order = "YXZ";
 
   // --- Lights -------------------------------------------------------
   const moonlight = new THREE.DirectionalLight("#c9d4e3", 2.4);
@@ -121,6 +129,77 @@ export function createKeep(canvas: HTMLCanvasElement): KeepHandle {
   box(scene, stoneDark, [0.8, 7, 44], [4.3, 3.5, -26]);
   box(scene, stoneDark, [9.4, 7.5, 0.8], [0, 3.75, -48]);
 
+  // --- Camera rig ---------------------------------------------------
+  // Scroll walks the hall, mouse looks around. Targets are set by
+  // input events; the render loop eases the camera toward them, so
+  // movement glides instead of snapping to each wheel tick.
+  const WALK_START_Z = 14;
+  const WALK_END_Z = -36;
+  const reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+
+  let progressTarget = 0;
+  let progress = 0;
+  let yawTarget = 0;
+  let pitchTarget = 0;
+  let yaw = 0;
+  let pitch = 0;
+  let lastReported = -1;
+
+  const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+
+  function onWheel(event: WheelEvent) {
+    if (event.ctrlKey) return; // let the browser zoom
+    event.preventDefault();
+    progressTarget = clamp01(progressTarget + event.deltaY * 0.00035);
+  }
+
+  function onMouseMove(event: MouseEvent) {
+    const nx = (event.clientX / window.innerWidth) * 2 - 1;
+    const ny = (event.clientY / window.innerHeight) * 2 - 1;
+    yawTarget = -nx * 0.55;
+    pitchTarget = -ny * 0.32;
+  }
+
+  let touchX: number | null = null;
+  let touchY: number | null = null;
+
+  function onTouchStart(event: TouchEvent) {
+    touchX = event.touches[0].clientX;
+    touchY = event.touches[0].clientY;
+  }
+
+  function onTouchMove(event: TouchEvent) {
+    if (touchX === null || touchY === null) return;
+    event.preventDefault();
+    const x = event.touches[0].clientX;
+    const y = event.touches[0].clientY;
+    // Swipe up walks forward; swipe sideways looks around.
+    progressTarget = clamp01(progressTarget + (touchY - y) * 0.0012);
+    yawTarget = THREE.MathUtils.clamp(yawTarget + (x - touchX) * 0.003, -0.7, 0.7);
+    touchX = x;
+    touchY = y;
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key === "ArrowDown" || event.key === "PageDown") {
+      progressTarget = clamp01(progressTarget + 0.08);
+    } else if (event.key === "ArrowUp" || event.key === "PageUp") {
+      progressTarget = clamp01(progressTarget - 0.08);
+    } else if (event.key === "Home") {
+      progressTarget = 0;
+    } else if (event.key === "End") {
+      progressTarget = 1;
+    }
+  }
+
+  window.addEventListener("wheel", onWheel, { passive: false });
+  window.addEventListener("mousemove", onMouseMove);
+  window.addEventListener("touchstart", onTouchStart, { passive: true });
+  window.addEventListener("touchmove", onTouchMove, { passive: false });
+  window.addEventListener("keydown", onKeyDown);
+
   // --- Resize + render loop ----------------------------------------
   function resize() {
     const width = canvas.clientWidth || window.innerWidth;
@@ -139,7 +218,33 @@ export function createKeep(canvas: HTMLCanvasElement): KeepHandle {
   function tick() {
     if (!running) return;
     frame = requestAnimationFrame(tick);
-    const t = clock.getElapsedTime();
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const t = clock.elapsedTime;
+
+    // Frame-rate independent easing toward the input targets.
+    const ease = reducedMotion ? 1 : 1 - Math.exp(-dt * 3.2);
+    progress += (progressTarget - progress) * ease;
+    yaw += (yawTarget - yaw) * ease;
+    pitch += (pitchTarget - pitch) * ease;
+
+    const walkZ = THREE.MathUtils.lerp(WALK_START_Z, WALK_END_Z, progress);
+    const bob = reducedMotion ? 0 : Math.sin(progress * 90) * 0.035;
+    camera.position.set(Math.sin(progress * 45) * 0.08, 2 + bob, walkZ);
+    camera.rotation.set(pitch, yaw, 0);
+
+    // The torch rides beside the camera, so it lights what you face.
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    torch.position
+      .copy(camera.position)
+      .addScaledVector(right, 0.55)
+      .addScaledVector(forward, 0.6);
+    torch.position.y += 0.25;
+
+    if (Math.abs(progress - lastReported) > 0.001) {
+      lastReported = progress;
+      options.onProgress?.(progress);
+    }
     // Torch flicker: two overlapping sine waves read as flame.
     torch.intensity = 90 + Math.sin(t * 11) * 7 + Math.sin(t * 23 + 1.7) * 5;
     renderer.render(scene, camera);
@@ -150,7 +255,11 @@ export function createKeep(canvas: HTMLCanvasElement): KeepHandle {
     dispose() {
       running = false;
       cancelAnimationFrame(frame);
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("keydown", onKeyDown);
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.geometry.dispose();

@@ -9,6 +9,9 @@
   gap: 1.25rem;
   padding: 2rem;
   text-align: center;
+  opacity: clamp(0, calc(1 - var(--keep-progress, 0) * 5), 1);
+  transform: translateY(calc(var(--keep-progress, 0) * -48px));
+  pointer-events: none;
   background: radial-gradient(
     ellipse 75% 60% at 50% 50%,
     transparent 35%,
