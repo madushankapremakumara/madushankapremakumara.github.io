@@ -1,0 +1,43 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import styles from "./KeepCanvas.module.css";
+
+/**
+ * Mounts the Three.js keep behind the HTML shell.
+ *
+ * The engine is dynamically imported inside the effect, so the
+ * Three.js chunk downloads after first paint — the hero text is
+ * readable before the 3D world arrives. If WebGL is unavailable,
+ * this renders nothing and the gradient fallback shell remains.
+ */
+export default function KeepCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    let handle: { dispose: () => void } | undefined;
+    let cancelled = false;
+
+    import("@/engine/createKeep")
+      .then(({ createKeep }) => {
+        if (cancelled) return;
+        handle = createKeep(canvas);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+
+    return () => {
+      cancelled = true;
+      handle?.dispose();
+    };
+  }, []);
+
+  if (failed) return null;
+
+  return <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />;
+}

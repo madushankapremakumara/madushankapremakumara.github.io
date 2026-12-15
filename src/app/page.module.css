@@ -1,4 +1,6 @@
 .courtyard {
+  position: relative;
+  z-index: 1;
   min-height: 100svh;
   display: flex;
   flex-direction: column;
@@ -7,18 +9,11 @@
   gap: 1.25rem;
   padding: 2rem;
   text-align: center;
-  background:
-    radial-gradient(
-      ellipse 60% 45% at 50% 78%,
-      rgba(255, 107, 53, 0.14),
-      transparent 70%
-    ),
-    radial-gradient(
-      ellipse 80% 50% at 50% -10%,
-      rgba(201, 212, 227, 0.1),
-      transparent 70%
-    ),
-    var(--stone-950);
+  background: radial-gradient(
+    ellipse 75% 60% at 50% 50%,
+    transparent 40%,
+    rgba(11, 10, 15, 0.72) 100%
+  );
 }
 
 .eyebrow {
