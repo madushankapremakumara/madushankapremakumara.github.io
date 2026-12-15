@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import ChamberPanel from "./ChamberPanel";
 import styles from "./KeepCanvas.module.css";
 
 /**
@@ -14,6 +15,7 @@ import styles from "./KeepCanvas.module.css";
 export default function KeepCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
+  const [activeChamber, setActiveChamber] = useState<string | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -26,12 +28,13 @@ export default function KeepCanvas() {
       .then(({ createKeep }) => {
         if (cancelled) return;
         handle = createKeep(canvas, {
-            onProgress: (progress) => {
-                document.documentElement.style.setProperty(
-                "--keep-progress",
-                progress.toFixed(4),
-                );
-            },
+          onProgress: (progress) => {
+            document.documentElement.style.setProperty(
+              "--keep-progress",
+              progress.toFixed(4),
+            );
+          },
+          onChamber: setActiveChamber,
         });
       })
       .catch(() => {
@@ -46,5 +49,10 @@ export default function KeepCanvas() {
 
   if (failed) return null;
 
-  return <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />;
+  return (
+    <>
+      <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />
+      {activeChamber && <ChamberPanel chamberId={activeChamber} />}
+    </>
+  );
 }

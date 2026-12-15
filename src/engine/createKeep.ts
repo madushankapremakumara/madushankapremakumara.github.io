@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { chamberById } from "@/data/chambers";
+import { buildForge } from "./forge";
 
 /**
  * The keep engine: pure TypeScript + Three.js, no React.
@@ -15,6 +17,8 @@ export interface KeepHandle {
 export interface KeepOptions {
   /** Called as the visitor walks, with progress from 0 to 1. */
   onProgress?: (progress: number) => void;
+  /** Called when the visitor enters or leaves a chamber stop. */
+  onChamber?: (chamberId: string | null) => void;
 }
 
 const STONE = new THREE.Color("#554b74");
@@ -124,8 +128,18 @@ export function createKeep(
     scene.add(brazier);
   }
 
-  // Hall side walls and the far end, lost in fog.
-  box(scene, stoneDark, [0.8, 7, 44], [-4.3, 3.5, -26]);
+  // Hall side walls and the far end, lost in fog. The left wall
+  // is segmented to leave the Forge opening (z -8.8 to -12.2)
+  // with a lintel above it.
+  box(scene, stoneDark, [0.8, 7, 4.8], [-4.3, 3.5, -6.4]);
+  box(scene, stoneDark, [0.8, 7, 35.8], [-4.3, 3.5, -30.1]);
+  box(scene, stoneDark, [0.8, 2.8, 3.4], [-4.3, 5.6, -10.5]);
+  const forge = buildForge(
+    scene,
+    stone,
+    stoneDark,
+    chamberById("forge")?.accent ?? "#ff6b35",
+  );
   box(scene, stoneDark, [0.8, 7, 44], [4.3, 3.5, -26]);
   box(scene, stoneDark, [9.4, 7.5, 0.8], [0, 3.75, -48]);
 
@@ -148,6 +162,22 @@ export function createKeep(
   let lastReported = -1;
 
   const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+
+  // Chamber stops along the walk. Near a stop, the path drifts
+  // toward that side of the hall and the view turns to face the
+  // chamber; the visitor's mouse look adds on top of that.
+  const STOPS = [
+    { id: "forge", progress: 0.44, side: -1 },
+  ] as const;
+  let activeChamber: string | null = null;
+
+  // Smooth 0→1→0 bump centred on a stop, `width` either side.
+  function stopInfluence(progressValue: number, centre: number, width: number) {
+    const d = Math.abs(progressValue - centre) / width;
+    if (d >= 1) return 0;
+    const smooth = 1 - d * d * (3 - 2 * d);
+    return smooth;
+  }
 
   function onWheel(event: WheelEvent) {
     if (event.ctrlKey) return; // let the browser zoom
@@ -229,8 +259,28 @@ export function createKeep(
 
     const walkZ = THREE.MathUtils.lerp(WALK_START_Z, WALK_END_Z, progress);
     const bob = reducedMotion ? 0 : Math.sin(progress * 90) * 0.035;
-    camera.position.set(Math.sin(progress * 45) * 0.08, 2 + bob, walkZ);
-    camera.rotation.set(pitch, yaw, 0);
+
+    let driftX = 0;
+    let baseYaw = 0;
+    let nearest: string | null = null;
+    for (const stop of STOPS) {
+      const influence = stopInfluence(progress, stop.progress, 0.08);
+      driftX += stop.side * influence * 0.9;
+      baseYaw += -stop.side * influence * 0.68;
+      if (Math.abs(progress - stop.progress) < 0.05) nearest = stop.id;
+    }
+    if (nearest !== activeChamber) {
+      activeChamber = nearest;
+      options.onChamber?.(nearest);
+    }
+
+    camera.position.set(
+      Math.sin(progress * 45) * 0.08 + driftX,
+      2 + bob,
+      walkZ,
+    );
+    camera.rotation.set(pitch, yaw + baseYaw, 0);
+    forge.update(t);
 
     // The torch rides beside the camera, so it lights what you face.
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -255,6 +305,7 @@ export function createKeep(
     dispose() {
       running = false;
       cancelAnimationFrame(frame);
+      window.removeEventListener("resize", resize);
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("touchstart", onTouchStart);
